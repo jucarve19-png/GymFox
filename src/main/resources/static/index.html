@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GymFox | Gestión</title>
+<style>
+    * {
+        box-sizing: border-box
+    }
+
+    body {
+        margin: 0;
+        background: #F7F1EC;
+        color: #241B16;
+        font: 15px Arial;
+        display: flex;
+        min-height: 100vh
+    }
+
+    aside {
+        width: 220px;
+        background: #211814;
+        color: white;
+        padding: 28px;
+        position: sticky;
+        top: 0;
+        height: 100vh
+    }
+
+    h1 {
+        font-size: 32px;
+        margin: 0;
+        color: #FF8B32
+    }
+
+    aside button {
+        display: block;
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        color: white;
+        margin: 12px 0
+    }
+
+    main {
+        flex: 1;
+        padding: 36px;
+        min-width: 0
+    }
+
+    button {
+        background: #B84B12;
+        color: white;
+        border: 0;
+        border-radius: 8px;
+        padding: 11px 16px;
+        cursor: pointer
+    }
+
+    button:hover {
+        opacity: .8
+    }
+
+    input,
+    select {
+        padding: 10px;
+        border: 1px solid #D6C5B8;
+        border-radius: 7px;
+        max-width: 100%
+    }
+
+    section {
+        background: white;
+        padding: 24px;
+        border-radius: 16px;
+        margin: 18px 0;
+        overflow: auto
+    }
+
+    form {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 18px
+    }
+
+    td,
+    th {
+        text-align: left;
+        padding: 12px;
+        border-bottom: 1px solid #EFE2D8
+    }
+
+    small {
+        color: #806454
+    }
+
+    .metrics {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap
+    }
+
+    .metric {
+        background: #FFE4CE;
+        padding: 24px;
+        border-radius: 12px;
+        flex: 1;
+        min-width: 150px
+    }
+
+    .metric b {
+        font-size: 30px;
+        display: block
+    }
+
+    #msg {
+        color: #a13c22
+    }
+
+    @media(max-width:700px) {
+        body {
+            display: block
+        }
+
+        aside {
+            width: 100%;
+            height: auto;
+            position: static
+        }
+
+        aside button {
+            display: inline;
+            width: auto
+        }
+
+        main {
+            padding: 15px
+        }
+    }
+</style>
+<aside><img src="/logo.svg" width="64" height="64" alt="Logo GymFox">
+    <h1>GymFox<span style="color:white">.</span></h1>
+    <p>GESTIÓN DE GIMNASIO</p><small style="color:#ffd1ad">Entrena fuerte, gestiona inteligentemente.</small><button
+        onclick="show('socios')">Socios</button><button onclick="show('planes')">Planes</button><button
+        onclick="show('pagos')">Pagos</button><button onclick="show('accesos')">Control de acceso</button><button
+        onclick="show('reportes')">Reportes</button><button onclick="salir()">Cerrar sesión</button>
+</aside>
+<main><small>ADMINISTRACIÓN / GYMFOX</small>
+    <h2 id="titulo">Socios</h2>
+    <p id="msg" role="alert"></p>
+    <section id="panel"></section>
+</main>
+<script>
+    let csrf, vista = 'socios', datos = []; const $ = id => document.getElementById(id); const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); async function api(path, method = 'GET', body) { let r = await fetch('/api/' + path, { method, headers: { 'Content-Type': 'application/json', ...(csrf ? { [csrf.header]: csrf.token } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); if (!r.ok) throw Error('Operación rechazada (' + r.status + '). Revise los datos y motores externos.'); let t = await r.text(); return t ? JSON.parse(t) : null } async function safe(fn) { try { $('msg').textContent = ''; await fn() } catch (e) { $('msg').textContent = e.message } } function table(rows, keys, actions = false) { return '<table><thead><tr>' + keys.map(k => '<th>' + esc(k) + '</th>').join('') + (actions ? '<th>Acciones</th>' : '') + '</tr></thead><tbody>' + rows.map((r, i) => '<tr>' + keys.map(k => '<td>' + esc(r[k]) + '</td>').join('') + (actions ? `<td><button onclick="edit(${i})">Editar</button> <button onclick="baja(${r.id})">Baja</button></td>` : '') + '</tr>').join('') + '</tbody></table>' } function opts(rows) { return rows.map(r => `<option value="${r.id}">${esc(r.nombre)}</option>`).join('') } async function show(v) { await safe(async () => { vista = v; $('titulo').textContent = ({ socios: 'Gestión de socios', planes: 'Planes de membresía', pagos: 'Registro de pagos', accesos: 'Control de acceso', reportes: 'Reportes de ingresos' })[v]; let h = ''; if (v === 'socios') { datos = await api(v); h = '<form onsubmit="guardar(event)"><input id="sid" type="hidden"><input id="nombre" required maxlength="100" placeholder="Nombre completo"><input id="dni" required pattern="[0-9]{8}" placeholder="DNI (8 dígitos)"><label><input id="activo" type="checkbox" checked> Activo</label><button>Guardar socio</button></form>' + table(datos, ['id', 'nombre', 'dni', 'activo'], true) } if (v === 'planes') h = table(await api(v), ['id', 'nombre', 'precio', 'dias']); if (v === 'pagos') h = '<form onsubmit="pagar(event)"><select id="socio">' + opts(await api('socios')) + '</select><select id="plan">' + opts(await api('planes')) + '</select><input id="descuento" type="number" min="0" max="30" value="0" required aria-label="Descuento porcentual"><button>Registrar pago</button></form>' + table(await api(v), ['socio', 'plan', 'importe', 'fecha', 'inicio', 'vence']); if (v === 'accesos') h = '<form onsubmit="acceso(event)"><select id="socio">' + opts(await api('socios')) + '</select><button>Validar ingreso</button></form><p id="decision"></p>' + table(await api(v), ['nombre', 'fecha', 'permitido']); if (v === 'reportes') { let d = new Date(); h = `<form onsubmit="reporte(event)"><input id="anio" type="number" min="2000" max="2100" value="${d.getFullYear()}" required><input id="mes" type="number" min="1" max="12" value="${d.getMonth() + 1}" required><button>Consultar</button></form><div id="resultado"></div>` } $('panel').innerHTML = h }) } function edit(i) { let s = datos[i]; $('sid').value = s.id; $('nombre').value = s.nombre; $('dni').value = s.dni; $('activo').checked = !!s.activo } function guardar(e) { e.preventDefault(); safe(async () => { let id = $('sid').value; await api('socios' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', { nombre: $('nombre').value, dni: $('dni').value, activo: $('activo').checked }); await show('socios') }) } function baja(id) { if (confirm('¿Dar de baja al socio?')) safe(async () => { await api('socios/' + id, 'DELETE'); await show('socios') }) } function pagar(e) { e.preventDefault(); safe(async () => { await api('pagos', 'POST', { socioId: +$('socio').value, planId: +$('plan').value, descuento: +$('descuento').value }); await show('pagos') }) } function acceso(e) { e.preventDefault(); safe(async () => { let r = await api('accesos/' + $('socio').value, 'POST'); await show('accesos'); $('decision').textContent = 'Acceso ' + r.resultado }) } function reporte(e) { e.preventDefault(); safe(async () => { let r = await api('reportes?anio=' + $('anio').value + '&mes=' + $('mes').value); $('resultado').innerHTML = '<div class="metrics">' + [['Ingresos', 'S/ ' + r.total], ['Pagos', r.cantidad], ['Promedio', 'S/ ' + r.promedio]].map(([k, v]) => `<div class="metric">${k}<b>${esc(v)}</b></div>`).join('') + '</div>' }) } function salir() { location.href = '/logout' } safe(async () => { csrf = await api('csrf'); await show('socios') });</script>
+
+</html>
